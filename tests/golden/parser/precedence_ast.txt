@@ -1,2 +1,12 @@
 Func main
   VarDecl bool b
+    Binary &&
+      Binary <
+        Binary +
+          IntLit 1
+          Binary *
+            IntLit 2
+            IntLit 3
+        IntLit 7
+      Unary !
+        BoolLit false

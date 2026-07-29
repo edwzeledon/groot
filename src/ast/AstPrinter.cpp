@@ -88,6 +88,7 @@ static void printStmt(const Stmt* s, int depth, std::string& out) {
       } else {
         out += " " + s->name + "\n";
       }
+      if (s->expr) printExpr(s->expr.get(), depth + 1, out);
       break;
     }
     case Stmt::Kind::Assign:

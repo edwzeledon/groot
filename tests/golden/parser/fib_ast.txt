@@ -19,6 +19,7 @@ Func main
   VarDecl int squares[10]
   For
     VarDecl int i
+      IntLit 0
     Binary <
       Var i
       IntLit 10
