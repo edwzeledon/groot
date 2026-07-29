@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.20)
+project(groot CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_library(libgroot STATIC src/version.cpp)
+target_include_directories(libgroot PUBLIC src)
+
+add_executable(grootc cli/grootc_main.cpp)
+target_link_libraries(grootc PRIVATE libgroot)
+add_executable(rocket cli/rocket_main.cpp)
+target_link_libraries(rocket PRIVATE libgroot)
+
+include(FetchContent)
+FetchContent_Declare(catch2
+  GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+  GIT_TAG v3.5.2)
+FetchContent_MakeAvailable(catch2)
+
+add_executable(groot_tests tests/test_smoke.cpp)
+target_link_libraries(groot_tests PRIVATE libgroot Catch2::Catch2WithMain)
+target_compile_definitions(groot_tests PRIVATE
+  GROOT_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
+
+enable_testing()
+add_test(NAME unit COMMAND groot_tests)
