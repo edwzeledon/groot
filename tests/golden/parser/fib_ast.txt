@@ -1,0 +1,39 @@
+Func fib(int n) -> int
+  If
+    Binary <
+      Var n
+      IntLit 2
+    Return
+      Var n
+  Return
+    Binary +
+      Call fib
+        Binary -
+          Var n
+          IntLit 1
+      Call fib
+        Binary -
+          Var n
+          IntLit 2
+Func main
+  VarDecl int squares[10]
+  For
+    VarDecl int i
+    Binary <
+      Var i
+      IntLit 10
+    Assign i
+      Binary +
+        Var i
+        IntLit 1
+    IndexAssign squares
+      Var i
+      Binary *
+        Var i
+        Var i
+  Print
+    Index squares
+      IntLit 7
+  Print
+    Call fib
+      IntLit 10
