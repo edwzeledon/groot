@@ -3,7 +3,7 @@ project(groot CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_library(libgroot STATIC src/version.cpp src/lexer/Lexer.cpp)
+add_library(libgroot STATIC src/version.cpp src/lexer/Lexer.cpp src/ast/AstPrinter.cpp)
 target_include_directories(libgroot PUBLIC src)
 
 add_executable(grootc cli/grootc_main.cpp)
@@ -17,7 +17,7 @@ FetchContent_Declare(catch2
   GIT_TAG v3.5.2)
 FetchContent_MakeAvailable(catch2)
 
-add_executable(groot_tests tests/test_smoke.cpp tests/test_lexer.cpp)
+add_executable(groot_tests tests/test_smoke.cpp tests/test_lexer.cpp tests/test_ast_printer.cpp)
 target_link_libraries(groot_tests PRIVATE libgroot Catch2::Catch2WithMain)
 target_compile_definitions(groot_tests PRIVATE
   GROOT_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
