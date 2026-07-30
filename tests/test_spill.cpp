@@ -23,6 +23,31 @@ Module lowerOne(IRFunc f, int maxRegs) {
   return lower(p, maxRegs);
 }
 
+Module lowerMany(std::vector<IRFunc> funcs, uint16_t entry, int maxRegs) {
+  IRProgram p;
+  p.entry = entry;
+  p.funcs = std::move(funcs);
+  return lower(p, maxRegs);
+}
+
+// Index of the single instruction with this opcode in `code`, for the structural
+// assertions below. Fails the test if it is absent or ambiguous.
+size_t soleIndexOf(const std::vector<Instr>& code, Op op) {
+  size_t found = code.size();
+  for (size_t i = 0; i < code.size(); ++i) {
+    if (code[i].op != op) continue;
+    REQUIRE(found == code.size());   // exactly one
+    found = i;
+  }
+  REQUIRE(found != code.size());
+  return found;
+}
+
+// STOREIDX/LOADIDX pack imm as base slot (low u16) | array length (high u16).
+constexpr int32_t packIdx(int base, int length) {
+  return (int32_t)((uint32_t)base | ((uint32_t)length << 16));
+}
+
 std::string runOut(const Module& m) {
   std::ostringstream out;
   Machine vm(m, out);
@@ -155,8 +180,8 @@ TEST_CASE("a spilled vreg used twice in one instruction loads once") {
   Module m = lowerOne(f, 1);
   int loads = 0;
   for (const Instr& in : m.code) if (in.op == Op::LOADSLOT) ++loads;
-  // 4 loads total: one per spilled *use site*, and the ADD's doubled use is one
-  // site. %0 is read at 2 (once), 4; %2 is read at 5. %1 keeps a register.
+  // 3 loads total: one per spilled *use site*, and the ADD's doubled use is one
+  // site. %0 is read at 2 (once) and at 4; %2 is read at 5. %1 keeps a register.
   REQUIRE(loads == 3);
   REQUIRE(runOut(m) == "9\n5\n10\n");
 }
@@ -192,6 +217,83 @@ TEST_CASE("spill code stays inside the register file and the frame") {
       }
     }
   }
+}
+
+// STOREIDX is the only opcode with TWO U roles and no D role, so it is the only
+// way an instruction reloads into r6 AND r7 without a scratch def involved.
+// Nothing the front end emits happens to spill both the stored value and the
+// index at once, so the two-U scratch path needs hand-built IR to be executed.
+TEST_CASE("STOREIDX with both the value and the index spilled") {
+  IRFunc f; f.name = "main"; f.numVRegs = 4;
+  f.numSlots = 4;                            // one int[4] array based at slot 0
+  const int32_t arr = packIdx(/*base=*/0, /*length=*/4);
+  f.code = {
+    {Op::LOADI,    0, 0, 0, 7},              // 0: %0 = 7   (value)
+    {Op::LOADI,    1, 0, 0, 2},              // 1: %1 = 2   (index)
+    {Op::LOADI,    2, 0, 0, 99},             // 2: %2 = 99  (short-lived, keeps a reg)
+    {Op::STOREIDX, 0, 1, 0, arr},            // 3: a[%1] = %0   <- both U operands spilled
+    {Op::PRINTI,   2, 0, 0, 0},              // 4
+    {Op::PRINTI,   0, 0, 0, 0},              // 5   (keeps %0 live past the keeper)
+    {Op::LOADIDX,  3, 1, 0, arr},            // 6: %3 = a[%1]   — read the store back
+    {Op::PRINTI,   3, 0, 0, 0},              // 7
+    {Op::RETV},                              // 8
+  };
+  auto r = allocate(f, 1);
+  REQUIRE(r.dump.find("%0: [0,5] -> spill") != std::string::npos);
+  REQUIRE(r.dump.find("%1: [1,6] -> spill") != std::string::npos);
+  REQUIRE(r.frameSize == 6);                 // 4 array slots + 2 appended spill slots
+
+  size_t at = soleIndexOf(r.code, Op::STOREIDX);
+  REQUIRE(r.code[at].a == 6);                // value reloaded into the first scratch
+  REQUIRE(r.code[at].b == 7);                // index reloaded into the second
+  REQUIRE(r.code[at].imm == arr);            // packed base|length passes through
+  // Both reloads immediately precede it, in operand order, and neither touches
+  // the array's own slots.
+  REQUIRE(at >= 2);
+  REQUIRE(r.code[at - 2].op == Op::LOADSLOT);
+  REQUIRE(r.code[at - 2].a == 6);
+  REQUIRE(r.code[at - 2].imm >= f.numSlots);
+  REQUIRE(r.code[at - 1].op == Op::LOADSLOT);
+  REQUIRE(r.code[at - 1].a == 7);
+  REQUIRE(r.code[at - 1].imm >= f.numSlots);
+  REQUIRE(r.code[at - 2].imm != r.code[at - 1].imm);
+
+  // 99 (keeper), 7 (%0 reloaded), 7 (read back out of a[2] — the store landed).
+  REQUIRE(runOut(lowerOne(f, 1)) == "99\n7\n7\n");
+}
+
+// CALL is the only opcode that both writes a register and suspends the frame.
+// With a spilled destination the return value lands in the caller's r6 when the
+// callee returns, and the very next instruction must drain it to the slot.
+TEST_CASE("CALL with a spilled destination stores its result") {
+  IRFunc callee; callee.name = "seven"; callee.retType = Type::Int; callee.numVRegs = 1;
+  callee.code = {
+    {Op::LOADI, 0, 0, 0, 7},                 // 0: %0 = 7
+    {Op::RET,   0, 0, 0, 0},                 // 1: return %0
+  };
+  IRFunc main_; main_.name = "main"; main_.numVRegs = 3;
+  main_.code = {
+    {Op::LOADI,  0, 0, 0, 100},              // 0: %0 = 100  (long-lived)
+    {Op::CALL,   1, 0, 0, 0},                // 1: %1 = seven()  <- spilled destination
+    {Op::LOADI,  2, 0, 0, 42},               // 2: %2 = 42   (short-lived, keeps a reg)
+    {Op::PRINTI, 2, 0, 0, 0},                // 3
+    {Op::PRINTI, 1, 0, 0, 0},                // 4
+    {Op::PRINTI, 0, 0, 0, 0},                // 5
+    {Op::RETV},                              // 6
+  };
+  auto r = allocate(main_, 1);
+  REQUIRE(r.dump.find("%1: [1,4] -> spill") != std::string::npos);
+
+  size_t at = soleIndexOf(r.code, Op::CALL);
+  REQUIRE(r.code[at].a == 6);                // return value comes back in scratch
+  REQUIRE(r.code[at].imm == 0);              // callee index untouched by the remap
+  REQUIRE(at + 1 < r.code.size());
+  REQUIRE(r.code[at + 1].op == Op::STORESLOT);
+  REQUIRE(r.code[at + 1].a == 6);            // ...and is drained immediately after
+
+  // 42 (keeper), 7 (the call's result survived the spill), 100 (%0 reloaded).
+  Module m = lowerMany({callee, main_}, /*entry=*/1, /*maxRegs=*/1);
+  REQUIRE(runOut(m) == "42\n7\n100\n");
 }
 
 // Squeezing the register budget must never change what a program computes.

@@ -69,7 +69,13 @@ SpillPlan planFor(const VInstr& in, const std::vector<int>& slotOf) {
   for (int k = 0; k < 3; ++k) {
     if (roles[k] != Role::D) continue;
     int v = ops[k];
-    if (v >= 0 && (size_t)v < slotOf.size() && slotOf[(size_t)v] >= 0) p.defVreg = v;
+    if (v < 0 || (size_t)v >= slotOf.size() || slotOf[(size_t)v] < 0) continue;
+    // Every opcode in Opcodes.def has at most one D role, so this cannot fire
+    // today. Refuse rather than last-write-wins: a future two-destination
+    // opcode would otherwise silently drop one store and miscompile, and both
+    // destinations cannot share r6 anyway.
+    if (p.defVreg >= 0) throw std::logic_error("multiple spilled defs");
+    p.defVreg = v;
   }
   return p;
 }
