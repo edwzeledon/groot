@@ -108,8 +108,17 @@ int main(int argc, char** argv) {
 
     if (outPath.empty()) outPath = defaultOutputPath(inputPath);
     std::ofstream out(outPath, std::ios::binary);
+    if (!out) {
+      std::fprintf(stderr, "grootc: cannot write '%s'\n", outPath.c_str());
+      return 1;
+    }
     out.write(reinterpret_cast<const char*>(bytes.data()),
               static_cast<std::streamsize>(bytes.size()));
+    out.flush();
+    if (!out) {
+      std::fprintf(stderr, "grootc: cannot write '%s'\n", outPath.c_str());
+      return 1;
+    }
   } catch (const groot::CompileError& e) {
     // CompileError::what() is "<line>:<col>: <message>"; strip that prefix
     // back off so we can rebuild it with the file name in front, per the

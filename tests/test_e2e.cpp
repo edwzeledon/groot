@@ -1,7 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
+#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <sys/wait.h>
 #include "driver/Driver.h"
 using namespace groot;
 
@@ -54,4 +56,25 @@ TEST_CASE("deep recursion hits depth cap as fatal fault") {
     "fn f(int n) -> int { return f(n + 1); } fn main() { print(f(0)); }");
   REQUIRE(r.exitCode == 1);
   REQUIRE(r.errText.find("CallDepth") != std::string::npos);
+}
+
+// grootc must fail loudly (nonzero exit, message on stderr) rather than
+// silently exit 0 having written nothing, when the requested output path
+// can't be opened for writing. This can only be exercised by actually
+// running the compiled grootc binary, since the unwritable-output-path
+// handling lives in cli/grootc_main.cpp, not in Driver.
+TEST_CASE("grootc fails loudly when it cannot write the output file") {
+  std::string fibPath = std::string(GROOT_TEST_DIR) + "/../examples/fib.groot";
+  std::string cmd = std::string(GROOT_GROOTC_PATH) + " " + fibPath +
+                     " -o /nonexistent-dir-xyz/out.twig 2>&1";
+  FILE* pipe = popen(cmd.c_str(), "r");
+  REQUIRE(pipe != nullptr);
+  std::string output;
+  char buf[256];
+  while (fgets(buf, sizeof(buf), pipe)) output += buf;
+  int status = pclose(pipe);
+  INFO("combined stdout+stderr: " << output);
+  REQUIRE(WIFEXITED(status));
+  REQUIRE(WEXITSTATUS(status) == 1);
+  REQUIRE(output.find("cannot write") != std::string::npos);
 }
