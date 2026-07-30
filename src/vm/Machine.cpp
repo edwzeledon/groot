@@ -36,12 +36,13 @@ RunResult Machine::run() {
 
     if (top.pc >= fi.codeLen) {
       // Falls off the end of the function body. Codegen always appends an
-      // explicit RETV/RET, so in practice this only happens for a void
-      // function (like the entry `main`) whose body legitimately ends here.
-      // Non-void MissingReturn detection needs a return-type signal that
-      // FuncInfo does not carry yet (and CALL/RET arrive in Task 8), so for
-      // now we treat pc-past-end as a clean end of the run.
-      break;
+      // explicit RETV/RET, so this is a safety net rather than the normal
+      // path: treat it exactly like an implicit RETV. If this was the entry
+      // frame, that ends the run cleanly; otherwise pop back to the caller
+      // without writing a return value.
+      stack_.pop_back();
+      if (stack_.empty()) break;
+      continue;
     }
 
     const Instr& instr = mod_.code[fi.codeOffset + top.pc];
@@ -220,12 +221,58 @@ RunResult Machine::run() {
         break;
       }
       case Op::PUSHARG:
-      case Op::CALL:
-      case Op::RET:
-      case Op::RETV:
-        // Calls arrive in Task 8; any bytecode using them today is corrupt.
-        fault(Fault::BadOpcode);
-        return result;
+        argStage_.push_back(top.regs[instr.a]);
+        break;
+      case Op::CALL: {
+        if (instr.imm < 0 || (size_t)instr.imm >= mod_.funcs.size()) {
+          fault(Fault::BadOpcode);
+          return result;
+        }
+        const FuncInfo& callee = mod_.funcs[instr.imm];
+        if (stack_.size() >= (size_t)maxDepth_) {
+          result.fault = Fault::CallDepth;
+          result.faultFunc = callee.name;
+          result.faultPc = top.pc - 1;
+          result.overflow = overflow_;
+          return result;
+        }
+        if (argStage_.size() < callee.arity) {
+          fault(Fault::BadOpcode);
+          return result;
+        }
+        Frame callFrame;
+        callFrame.slots.assign(callee.frameSize, 0);
+        // Last `arity` staged values belong to this call, in declaration order.
+        size_t base = argStage_.size() - callee.arity;
+        for (uint8_t i = 0; i < callee.arity; ++i) {
+          callFrame.slots[i] = argStage_[base + i];
+        }
+        argStage_.resize(base);
+        callFrame.dstReg = instr.a;
+        callFrame.funcIdx = (uint16_t)instr.imm;
+        callFrame.pc = 0;
+        stack_.push_back(std::move(callFrame));
+        break;
+      }
+      case Op::RET: {
+        int64_t value = top.regs[instr.a];
+        uint8_t dst = top.dstReg;
+        stack_.pop_back();
+        if (stack_.empty()) {
+          result.overflow = overflow_;
+          return result;
+        }
+        stack_.back().regs[dst] = value;
+        break;
+      }
+      case Op::RETV: {
+        stack_.pop_back();
+        if (stack_.empty()) {
+          result.overflow = overflow_;
+          return result;
+        }
+        break;
+      }
       case Op::PRINTI:
         out_ << top.regs[instr.a] << '\n';
         break;
