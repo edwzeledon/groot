@@ -5,6 +5,7 @@
 #include "codegen/CodeGen.h"
 #include "common/CompileError.h"
 #include <stdexcept>
+#include <vector>
 using namespace groot;
 
 static IRProgram irOf(const std::string& src) {
@@ -12,8 +13,11 @@ static IRProgram irOf(const std::string& src) {
 }
 
 TEST_CASE("straight-line arithmetic IR") {
-  checkGolden(printIR(irOf(
-    "fn main() { int x = 2 + 3 * 4; print(x); }")), "ir/arith.txt");
+  auto ir = irOf("fn main() { int x = 2 + 3 * 4; print(x); }");
+  checkGolden(printIR(ir), "ir/arith.txt");
+  // Pinned for regalloc, which sizes its per-vreg arrays from numVRegs:
+  // highest vreg is %5 (x's dedicated vreg), so the count is 6.
+  REQUIRE(ir.funcs[0].numVRegs == 6);
 }
 
 TEST_CASE("params load from slots; return works") {
@@ -56,6 +60,30 @@ TEST_CASE("function indices are positions in Program::funcs; entry is main") {
   REQUIRE(calls == 1);
 }
 
+// The MOV-at-declaration convention exists so that `int y = x;` copies rather
+// than aliases: without it y would share x's vreg and a later `x = ...` would
+// silently clobber y.
+TEST_CASE("a declaration initialized from a variable does not alias it") {
+  auto ir = irOf("fn main() { int x = 1; int y = x; x = 5; print(x); print(y); }");
+  checkGolden(printIR(ir), "ir/no_alias.txt");
+  std::vector<int> printed;
+  for (auto& i : ir.funcs[0].code) if (i.op == Op::PRINTI) printed.push_back(i.a);
+  REQUIRE(printed.size() == 2);
+  REQUIRE(printed[0] != printed[1]);   // x and y live in distinct vregs
+}
+
+TEST_CASE("literal boundary: INT32_MAX uses LOADI, INT32_MAX+1 uses LOADK") {
+  auto fits = irOf("fn main() { int x = 2147483647; print(x); }");
+  REQUIRE(fits.funcs[0].code[0].op == Op::LOADI);
+  REQUIRE(fits.funcs[0].code[0].imm == 2147483647);
+  REQUIRE(fits.consts.empty());
+  auto spills = irOf("fn main() { int x = 2147483648; print(x); }");
+  REQUIRE(spills.funcs[0].code[0].op == Op::LOADK);
+  REQUIRE(spills.funcs[0].code[0].imm == 0);   // pool index
+  REQUIRE(spills.consts.size() == 1);
+  REQUIRE(spills.consts[0] == 2147483648LL);
+}
+
 TEST_CASE("const pool deduplicates identical big literals") {
   auto ir = irOf("fn main() { int x = 5000000000; int y = 5000000000; print(x + y); }");
   REQUIRE(ir.consts.size() == 1);
@@ -95,6 +123,13 @@ TEST_CASE("comparisons and array reads") {
 
 TEST_CASE("a frame too large for the LOADIDX/STOREIDX imm packing is rejected") {
   REQUIRE_THROWS_AS(irOf("fn main() { int a[70000]; a[0] = 1; }"), CompileError);
+  // Guard must trigger before the running slot total overflows: 1 param plus a
+  // near-INT32_MAX array is a clean CompileError, not UB or a logic_error.
+  REQUIRE_THROWS_AS(irOf("fn f(int n) -> int { int a[2147483647]; a[0] = n; return a[0]; }\n"
+                         "fn main() { print(f(1)); }"), CompileError);
+  REQUIRE_THROWS_AS(irOf("fn f(int n) -> int { int a[2147483646]; int b[2147483646];"
+                         " a[0] = n; return a[0]; }\n"
+                         "fn main() { print(f(1)); }"), CompileError);
 }
 
 TEST_CASE("task-10 constructs report an internal error for now") {

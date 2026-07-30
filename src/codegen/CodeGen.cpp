@@ -80,14 +80,16 @@ private:
     for (size_t varId = 0; varId < func_.vars.size(); varId++) {
       const VarMeta& meta = func_.vars[varId];
       if (meta.arraySize == -1) continue;   // scalars live in vregs, not slots
-      arrayBase_[static_cast<int>(varId)] = slot;
-      slot += meta.arraySize;
       // LOADIDX/STOREIDX pack base and length into the two u16 halves of imm, so
-      // a frame that does not fit would silently generate wrong code.
-      if (slot > 0xFFFF) {
+      // a frame that does not fit would silently generate wrong code. Checked
+      // *before* the addition: arraySize can be up to INT32_MAX, so adding first
+      // would overflow (UB) and could slip past the guard.
+      if (meta.arraySize > 0xFFFF - slot) {
         throw CompileError(func_.line, func_.col,
             "function '" + func_.name + "' needs too many frame slots (max 65535)");
       }
+      arrayBase_[static_cast<int>(varId)] = slot;
+      slot += meta.arraySize;
     }
     numSlots_ = slot;
   }
