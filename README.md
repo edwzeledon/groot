@@ -70,14 +70,14 @@ The `.twig` file format (little-endian):
 
 ## What This Demonstrates
 
-This is a **complete, production-grade compiler and VM**, not a toy:
+A complete, from-scratch toolchain — every stage is real:
 
 - **Hand-written lexer and parser:** line:column tracking on every token; recursive-descent + Pratt precedence parser; real error messages with source locations.
 - **Semantic analysis:** block-scoped symbol table with shadowing; static int/bool type checking; function signatures.
 - **Two-phase code generation:** first pass generates virtual-register IR with unlimited vregs; second pass performs liveness analysis and register allocation over the IR.
 - **Linear-scan register allocation with spilling:** 6 allocatable registers + 2 reserved scratch. When a value doesn't fit, the interval ending furthest in the future is spilled to a frame slot; each use is reloaded into scratch before the instruction.
 - **Real binary bytecode format:** not text assembly. Serializer writes fixed 8-byte instructions; loader validates every byte and rejects corrupt files.
-- **VM with call stack and fault model:** per-frame registers (no save/restore needed); activation records with local frame slots; proper recursion. **Fatal faults** (div/mod by zero, array out-of-bounds, call-depth exceeded, corrupt bytecode) halt with function name + instruction index. **Non-fatal faults** (integer overflow) set a flag and continue.
+- **VM with call stack and fault model:** per-frame registers (no save/restore needed); activation records with local frame slots; proper recursion. Fatal faults (div/mod by zero, array out-of-bounds, call-depth exceeded, corrupt bytecode) halt with function name + instruction index; non-fatal faults (integer overflow) set a flag and continue.
 
 ## Language Features
 
@@ -145,12 +145,12 @@ vm-compiler/
 │   ├── parser/      Parser.{h,cpp}               — recursive descent + Pratt
 │   ├── ast/         Ast.h, AstPrinter.cpp        — AST types + --ast printer
 │   ├── sema/        Sema.{h,cpp}, ...             — scopes + type checking
-│   ├── codegen/     CodeGen.{h,cpp}, IrPrinter   — AST → unlimited-vreg IR
+│   ├── codegen/     CodeGen.{h,cpp}, Ir.h, IrPrinter.cpp — AST → unlimited-vreg IR
 │   ├── regalloc/    Liveness.cpp, LinearScan.cpp — intervals → physical regs + spills
 │   ├── bytecode/    Opcodes.def, Instruction.h,
 │   │                Serializer.cpp, Loader.cpp   — .twig binary format
-│   ├── vm/          Machine.{h,cpp}, Faults.h    — fetch-decode-execute, faults
-│   └── driver/      Driver.cpp                   — shared CLI logic
+│   ├── vm/          Machine.{h,cpp}              — fetch-decode-execute, faults
+│   └── driver/      Driver.{h,cpp}               — shared CLI logic
 ├── cli/             grootc_main.cpp, rocket_main.cpp
 ├── tests/           per-stage suites + golden files
 └── examples/        fib.groot, spill_stress.groot, ...
