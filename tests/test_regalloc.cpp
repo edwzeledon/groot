@@ -3,7 +3,22 @@
 #include "regalloc/RegAlloc.h"
 #include "vm/Machine.h"
 #include <sstream>
+#include <stdexcept>
 using namespace groot;
+
+// A function with exactly `n` SIMULTANEOUSLY live vregs: define all n up front,
+// then read them all back, so every interval is [i, n+i] and all n overlap.
+//
+// Note the brief's "10 sequential independent values" function is NOT this: its
+// %2i+1 is defined and never read, so its peak pressure is 2, not 10, and it
+// cannot exercise the over-pressure or cap paths.
+static IRFunc pressureFunc(int n) {
+  IRFunc f; f.name = "pressure"; f.numVRegs = n;
+  for (int i = 0; i < n; i++) f.code.push_back({Op::LOADI, i, 0, 0, i});
+  for (int i = 0; i < n; i++) f.code.push_back({Op::PRINTI, i, 0, 0, 0});
+  f.code.push_back({Op::RETV});
+  return f;
+}
 
 TEST_CASE("liveness: simple def-use ranges") {
   IRFunc f; f.numVRegs = 3;
@@ -37,6 +52,33 @@ TEST_CASE("linear scan reuses registers after expiry") {
   auto r = allocate(f);
   for (auto& ins : r.code) { REQUIRE(ins.a < 6); REQUIRE(ins.b < 6); }
   REQUIRE(r.frameSize == 0);                            // no spills
+}
+
+// Task 12 replaces the throw with real spilling; these two pin the behaviour it
+// is replacing, so the handoff is a deliberate change rather than a silent one.
+
+TEST_CASE("exceeding maxRegs throws until Task 12 adds spilling") {
+  // 3 values live at once cannot fit in 2 registers.
+  REQUIRE_THROWS_AS(allocate(pressureFunc(3), 2), std::logic_error);
+  // ...but the budget is not over-tight: exactly 2 in 2 registers is fine.
+  REQUIRE_NOTHROW(allocate(pressureFunc(2), 2));
+  REQUIRE_THROWS_AS(allocate(pressureFunc(10), 6), std::logic_error);
+}
+
+TEST_CASE("r6/r7 stay reserved for spill scratch whatever maxRegs says") {
+  // High pressure (6 simultaneously live) so the cap actually binds, and an
+  // absurd maxRegs so only the cap can keep the result inside r0..r5.
+  auto r = allocate(pressureFunc(6), 99);
+  bool sawR5 = false;
+  for (auto& ins : r.code) {
+    REQUIRE(ins.a < 6); REQUIRE(ins.b < 6); REQUIRE(ins.c < 6);
+    if (ins.a == 5) sawR5 = true;
+  }
+  REQUIRE(sawR5);   // pressure really did reach the top of the allocatable range
+
+  // The load-bearing assertion: with 7 live values and maxRegs=99, a broken cap
+  // would happily hand out r6. A correct cap has nothing left to give.
+  REQUIRE_THROWS_AS(allocate(pressureFunc(7), 99), std::logic_error);
 }
 
 TEST_CASE("fib IR allocates within 6 registers, dump matches golden") {
