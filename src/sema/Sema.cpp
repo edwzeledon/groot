@@ -222,10 +222,15 @@ private:
         break;
       }
       case Stmt::Kind::Print: {
-        Type argType = checkExpr(*s.expr);
+        // voidAllowed=true: let a void call through checkExpr so the
+        // print-specific rejection below (rather than the generic
+        // "has no value" call-expression check) is what fires and is
+        // actually exercised — a bare/array-typed argument is still
+        // caught earlier by the Var/Index checks regardless.
+        Type argType = checkExpr(*s.expr, /*voidAllowed=*/true);
         if (argType != Type::Int && argType != Type::Bool) {
           throw CompileError(s.expr->line, s.expr->col,
-              "argument to 'print' must be int or bool");
+              "print argument must be int or bool");
         }
         break;
       }

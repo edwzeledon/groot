@@ -150,5 +150,5 @@ TEST_CASE("print of array is an error") {
   expectError("fn main() { int a[3]; print(a); }", "must be indexed");
 }
 TEST_CASE("print requires int or bool argument") {
-  expectError("fn f() {} fn main() { print(f()); }", "has no value");
+  expectError("fn f() {} fn main() { print(f()); }", "print argument must be int or bool");
 }
