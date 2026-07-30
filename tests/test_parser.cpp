@@ -35,4 +35,5 @@ TEST_CASE("error cases throw CompileError") {
   REQUIRE_THROWS_AS(parse("fn main() { 1 + ; }"), CompileError);          // bad expr
   REQUIRE_THROWS_AS(parse("fn main() {"), CompileError);                  // unterminated block
   REQUIRE_THROWS_AS(parse("int x = 1;"), CompileError);                   // decl at top level
+  REQUIRE_THROWS_AS(parse("fn main() { int a[3000000000]; }"), CompileError); // array size out of range
 }

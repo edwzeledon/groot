@@ -1,5 +1,6 @@
 #include "parser/Parser.h"
 #include "common/CompileError.h"
+#include <cstdint>
 #include <utility>
 
 namespace groot {
@@ -149,7 +150,11 @@ private:
     node->col = startTok.col;
     if (match(Tok::LBracket)) {
       Token numTok = expect(Tok::Number, "number");
-      node->arraySize = static_cast<int>(parseIntLiteral(numTok));
+      int64_t size = parseIntLiteral(numTok);
+      if (size <= 0 || size > INT32_MAX) {
+        throw CompileError(numTok.line, numTok.col, "array size out of range");
+      }
+      node->arraySize = static_cast<int>(size);
       expect(Tok::RBracket, "']'");
     } else if (match(Tok::Eq)) {
       node->expr = parseExpr();
