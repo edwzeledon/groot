@@ -17,7 +17,7 @@ FetchContent_Declare(catch2
   GIT_TAG v3.5.2)
 FetchContent_MakeAvailable(catch2)
 
-add_executable(groot_tests tests/test_smoke.cpp tests/test_lexer.cpp tests/test_ast_printer.cpp tests/test_parser.cpp tests/test_sema.cpp tests/test_bytecode.cpp tests/test_vm_core.cpp tests/test_vm_calls.cpp tests/test_codegen.cpp tests/test_codegen_flow.cpp tests/test_regalloc.cpp)
+add_executable(groot_tests tests/test_smoke.cpp tests/test_lexer.cpp tests/test_ast_printer.cpp tests/test_parser.cpp tests/test_sema.cpp tests/test_bytecode.cpp tests/test_vm_core.cpp tests/test_vm_calls.cpp tests/test_codegen.cpp tests/test_codegen_flow.cpp tests/test_regalloc.cpp tests/test_spill.cpp)
 target_link_libraries(groot_tests PRIVATE libgroot Catch2::Catch2WithMain)
 target_compile_definitions(groot_tests PRIVATE
   GROOT_TEST_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")

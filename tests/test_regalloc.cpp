@@ -54,15 +54,28 @@ TEST_CASE("linear scan reuses registers after expiry") {
   REQUIRE(r.frameSize == 0);                            // no spills
 }
 
-// Task 12 replaces the throw with real spilling; these two pin the behaviour it
-// is replacing, so the handoff is a deliberate change rather than a silent one.
+// Task 11 made these two REQUIRE_THROWS on over-pressure. Task 12 turns the
+// throw into real spilling, so they now assert the *replacement* behaviour:
+// allocation succeeds, the excess is spilled, and nothing leaks past r7.
 
-TEST_CASE("exceeding maxRegs throws until Task 12 adds spilling") {
-  // 3 values live at once cannot fit in 2 registers.
-  REQUIRE_THROWS_AS(allocate(pressureFunc(3), 2), std::logic_error);
-  // ...but the budget is not over-tight: exactly 2 in 2 registers is fine.
-  REQUIRE_NOTHROW(allocate(pressureFunc(2), 2));
-  REQUIRE_THROWS_AS(allocate(pressureFunc(10), 6), std::logic_error);
+TEST_CASE("exceeding maxRegs spills instead of failing") {
+  // 3 values live at once cannot fit in 2 registers — one of them must spill.
+  auto tight = allocate(pressureFunc(3), 2);
+  REQUIRE(tight.dump.find("spill") != std::string::npos);
+  REQUIRE(tight.frameSize > 0);                         // spill slots appended
+  for (auto& ins : tight.code) { REQUIRE(ins.a < 8); REQUIRE(ins.b < 8); REQUIRE(ins.c < 8); }
+
+  // ...but the budget is not over-tight: exactly 2 in 2 registers still fits
+  // with no spill code and no frame growth at all.
+  auto exact = allocate(pressureFunc(2), 2);
+  REQUIRE(exact.dump.find("spill") == std::string::npos);
+  REQUIRE(exact.frameSize == 0);
+  REQUIRE(exact.code.size() == pressureFunc(2).code.size());
+
+  auto wide = allocate(pressureFunc(10), 6);
+  REQUIRE(wide.dump.find("spill") != std::string::npos);
+  REQUIRE(wide.frameSize == 4);                         // 10 live, 6 allocatable
+  for (auto& ins : wide.code) { REQUIRE(ins.a < 8); REQUIRE(ins.b < 8); REQUIRE(ins.c < 8); }
 }
 
 TEST_CASE("r6/r7 stay reserved for spill scratch whatever maxRegs says") {
@@ -75,10 +88,26 @@ TEST_CASE("r6/r7 stay reserved for spill scratch whatever maxRegs says") {
     if (ins.a == 5) sawR5 = true;
   }
   REQUIRE(sawR5);   // pressure really did reach the top of the allocatable range
+  REQUIRE(r.dump.find("spill") == std::string::npos);   // 6 fits exactly
 
   // The load-bearing assertion: with 7 live values and maxRegs=99, a broken cap
-  // would happily hand out r6. A correct cap has nothing left to give.
-  REQUIRE_THROWS_AS(allocate(pressureFunc(7), 99), std::logic_error);
+  // would happily hand out r6 as a normal allocatable register. A correct cap
+  // has nothing left to give, so the seventh value spills and r6/r7 show up
+  // only as scratch inside the spill code — never bound to a vreg in the dump.
+  auto over = allocate(pressureFunc(7), 99);
+  REQUIRE(over.dump.find("spill") != std::string::npos);
+  REQUIRE(over.dump.find("-> r6") == std::string::npos);
+  REQUIRE(over.dump.find("-> r7") == std::string::npos);
+  REQUIRE(over.frameSize == 1);
+  bool sawScratch = false;
+  for (auto& ins : over.code) {
+    REQUIRE(ins.a < 8); REQUIRE(ins.b < 8); REQUIRE(ins.c < 8);
+    if (ins.op == Op::LOADSLOT || ins.op == Op::STORESLOT) {
+      REQUIRE(ins.a >= 6);                              // scratch only
+      sawScratch = true;
+    }
+  }
+  REQUIRE(sawScratch);
 }
 
 TEST_CASE("fib IR allocates within 6 registers, dump matches golden") {
