@@ -1,0 +1,32 @@
+// src/bytecode/Opcodes.def — the single source of truth. Roles: D=writes reg, U=reads reg, N=unused.
+//      name     roleA roleB roleC
+OPCODE(LOADI,    D,    N,    N)   // a = imm
+OPCODE(LOADK,    D,    N,    N)   // a = consts[imm]
+OPCODE(MOV,      D,    U,    N)   // a = b
+OPCODE(ADD,      D,    U,    U)   // a = b + c
+OPCODE(SUB,      D,    U,    U)
+OPCODE(MUL,      D,    U,    U)
+OPCODE(DIV,      D,    U,    U)   // fatal DivByZero
+OPCODE(MOD,      D,    U,    U)   // fatal ModByZero
+OPCODE(NEG,      D,    U,    N)
+OPCODE(CMPEQ,    D,    U,    U)   // a = (b == c) — writes bool into register, no flags
+OPCODE(CMPNE,    D,    U,    U)
+OPCODE(CMPLT,    D,    U,    U)
+OPCODE(CMPLE,    D,    U,    U)
+OPCODE(CMPGT,    D,    U,    U)
+OPCODE(CMPGE,    D,    U,    U)
+OPCODE(NOT,      D,    U,    N)
+OPCODE(JMP,      N,    N,    N)   // pc = imm (function-local)
+OPCODE(JT,       U,    N,    N)   // if a != 0: pc = imm
+OPCODE(JF,       U,    N,    N)   // if a == 0: pc = imm
+OPCODE(LOADSLOT, D,    N,    N)   // a = slots[imm]
+OPCODE(STORESLOT,U,    N,    N)   // slots[imm] = a
+OPCODE(LOADIDX,  D,    U,    N)   // a = slots[base + b]; imm = base(low u16) | length(high u16); bounds-checked
+OPCODE(STOREIDX, U,    U,    N)   // slots[base + b] = a; same imm packing
+OPCODE(PUSHARG,  U,    N,    N)   // push a onto arg stage
+OPCODE(CALL,     D,    N,    N)   // call funcs[imm]; a = destination register for return value
+OPCODE(RET,      U,    N,    N)   // return a to caller's dst
+OPCODE(RETV,     N,    N,    N)   // void return
+OPCODE(PRINTI,   U,    N,    N)   // print int + newline
+OPCODE(PRINTB,   U,    N,    N)   // print true/false + newline
+OPCODE(HALT,     N,    N,    N)
