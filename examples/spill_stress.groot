@@ -1,0 +1,15 @@
+// The 9-simultaneous-values program from Task 12 (test_spill.cpp), wrapped in
+// a loop so it exercises spill code across several iterations rather than
+// just once. Nine values are live at the summation point, which exceeds even
+// the default 6 allocatable registers, so this spills at every --max-regs.
+fn main() {
+    int total = 0;
+    for (int iter = 0; iter < 5; iter = iter + 1) {
+        int a = 1; int b = 2; int c = 3; int d = 4; int e = 5;
+        int f = 6; int g = 7; int h = 8; int i = 9;
+        int s = a + b + c + d + e + f + g + h + i;
+        total = total + s;
+        print(s);
+    }
+    print(total);
+}

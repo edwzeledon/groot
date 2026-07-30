@@ -1,0 +1,7 @@
+fn main() {
+    int x = 0;
+    bool safe = x != 0 && 10 / x > 1;   // RHS would fault if evaluated
+    print(safe);
+    bool always = x == 0 || 10 / x > 1;
+    print(always);
+}

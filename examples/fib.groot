@@ -1,0 +1,13 @@
+fn fib(int n) -> int {
+    if (n < 2) { return n; }
+    return fib(n - 1) + fib(n - 2);
+}
+
+fn main() {
+    int squares[10];
+    for (int i = 0; i < 10; i = i + 1) {
+        squares[i] = i * i;
+    }
+    print(squares[7]);
+    print(fib(10));
+}
