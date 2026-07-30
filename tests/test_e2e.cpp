@@ -17,6 +17,21 @@ std::string readFile(const std::string& rel) {
   ss << in.rdbuf();
   return ss.str();
 }
+
+// Runs `cmd`, capturing combined stdout+stderr and the process exit code.
+// Used for CLI-argument-parsing behavior that only lives in main(), not in
+// Driver, and so can only be exercised by actually running the binary.
+struct SubprocessResult { int exitCode; std::string output; };
+SubprocessResult runSubprocess(const std::string& cmd) {
+  FILE* pipe = popen((cmd + " 2>&1").c_str(), "r");
+  REQUIRE(pipe != nullptr);
+  std::string output;
+  char buf[256];
+  while (fgets(buf, sizeof(buf), pipe)) output += buf;
+  int status = pclose(pipe);
+  REQUIRE(WIFEXITED(status));
+  return {WEXITSTATUS(status), output};
+}
 }  // namespace
 
 TEST_CASE("fib.groot end to end") {
@@ -77,4 +92,24 @@ TEST_CASE("grootc fails loudly when it cannot write the output file") {
   REQUIRE(WIFEXITED(status));
   REQUIRE(WEXITSTATUS(status) == 1);
   REQUIRE(output.find("cannot write") != std::string::npos);
+}
+
+// grootc and rocket must reject unknown flags and extra positional arguments
+// instead of silently misinterpreting them (e.g. treating an unrecognized
+// flag as the input file), per the CLI contract in cli/grootc_main.cpp and
+// cli/rocket_main.cpp.
+TEST_CASE("grootc rejects an unknown option") {
+  auto r = runSubprocess(std::string(GROOT_GROOTC_PATH) + " --bogus");
+  REQUIRE(r.exitCode == 1);
+  REQUIRE(r.output.find("unknown option") != std::string::npos);
+}
+TEST_CASE("grootc rejects a second positional argument") {
+  auto r = runSubprocess(std::string(GROOT_GROOTC_PATH) + " a.groot b.groot");
+  REQUIRE(r.exitCode == 1);
+  REQUIRE(r.output.find("unexpected argument") != std::string::npos);
+}
+TEST_CASE("rocket rejects an unknown option") {
+  auto r = runSubprocess(std::string(GROOT_ROCKET_PATH) + " --dis x.twig");
+  REQUIRE(r.exitCode == 2);
+  REQUIRE(r.output.find("unknown option") != std::string::npos);
 }

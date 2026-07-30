@@ -106,8 +106,16 @@ static void printStmt(const Stmt* s, int depth, std::string& out) {
       for (const auto& stmt : s->body) {
         printStmt(stmt.get(), depth + 1, out);
       }
-      for (const auto& stmt : s->elseBody) {
-        printStmt(stmt.get(), depth + 1, out);
+      if (!s->elseBody.empty()) {
+        // Marked with its own "Else" line at depth+1 (siblings with the
+        // then-body statements) so the dump makes if{A}else{B} visibly
+        // distinct from if{A;B} — both would otherwise print identically
+        // as a flat run of statements under the If node.
+        indent(depth + 1, out);
+        out += "Else\n";
+        for (const auto& stmt : s->elseBody) {
+          printStmt(stmt.get(), depth + 2, out);
+        }
       }
       break;
     case Stmt::Kind::While:

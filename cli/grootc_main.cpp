@@ -47,6 +47,7 @@ int main(int argc, char** argv) {
   int maxRegs = 6;
   std::string outPath;
   std::string inputPath;
+  bool sawPositional = false;
 
   for (int i = 1; i < argc; ++i) {
     std::string arg = argv[i];
@@ -71,8 +72,17 @@ int main(int argc, char** argv) {
         return 1;
       }
       outPath = argv[++i];
+    } else if (!arg.empty() && arg[0] == '-') {
+      std::fprintf(stderr, "grootc: unknown option '%s'\n", arg.c_str());
+      printUsage();
+      return 1;
+    } else if (sawPositional) {
+      std::fprintf(stderr, "grootc: unexpected argument '%s'\n", arg.c_str());
+      printUsage();
+      return 1;
     } else {
       inputPath = arg;
+      sawPositional = true;
     }
   }
 

@@ -23,6 +23,8 @@ constexpr int kScratch1 = 7;   // second *distinct* spilled use
 // No opcode in Opcodes.def reads more than two registers, so two scratch
 // registers are always enough for one instruction's worth of reloads.
 constexpr int kMaxScratch = kPhysRegs - kMaxAllocatable;
+static_assert(kScratch1 == kScratch0 + kMaxScratch - 1,
+              "kScratch1 must be the last physical register in the scratch pair");
 
 int clampRegs(int maxRegs) {
   if (maxRegs > kMaxAllocatable) return kMaxAllocatable;

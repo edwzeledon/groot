@@ -76,7 +76,7 @@ A complete, from-scratch toolchain — every stage is real:
 - **Semantic analysis:** block-scoped symbol table with shadowing; static int/bool type checking; function signatures.
 - **Two-phase code generation:** first pass generates virtual-register IR with unlimited vregs; second pass performs liveness analysis and register allocation over the IR.
 - **Linear-scan register allocation with spilling:** 6 allocatable registers + 2 reserved scratch. When a value doesn't fit, the interval ending furthest in the future is spilled to a frame slot; each use is reloaded into scratch before the instruction.
-- **Real binary bytecode format:** not text assembly. Serializer writes fixed 8-byte instructions; loader validates every byte and rejects corrupt files.
+- **Real binary bytecode format:** not text assembly. Serializer writes fixed 8-byte instructions; the loader validates the magic header, format version, section bounds, opcodes, each function's code range, and the entry function index, rejecting corrupt files. It does **not** validate jump targets: a `JMP`/`JT`/`JF` whose immediate lands outside the function's code range is not caught at load time — the VM's fetch loop treats an out-of-range `pc` as falling off the end of the function, which is the same path as an implicit return (see the VM bullet below).
 - **VM with call stack and fault model:** per-frame registers (no save/restore needed); activation records with local frame slots; proper recursion. Fatal faults (div/mod by zero, array out-of-bounds, call-depth exceeded, corrupt bytecode) halt with function name + instruction index; non-fatal faults (integer overflow) set a flag and continue.
 
 ## Language Features
@@ -87,7 +87,7 @@ A complete, from-scratch toolchain — every stage is real:
 
 **Control flow:** `if`/`else`, `while`, C-style `for`, block scope with shadowing.
 
-**Functions:** top-level only, typed parameters, single return value or void, recursion supported, entry point `fn main()`.
+**Functions:** top-level only, typed parameters, single return value or void, recursion supported, entry point `fn main()`. A non-void function must **end** with a top-level `return` statement — an `if`/`else` where both branches return is not accepted as covering every path; the `return` has to be the last statement in the function body itself.
 
 **Example program:**
 
@@ -147,7 +147,7 @@ vm-compiler/
 │   ├── sema/        Sema.{h,cpp}, ...             — scopes + type checking
 │   ├── codegen/     CodeGen.{h,cpp}, Ir.h, IrPrinter.cpp — AST → unlimited-vreg IR
 │   ├── regalloc/    Liveness.cpp, LinearScan.cpp — intervals → physical regs + spills
-│   ├── bytecode/    Opcodes.def, Instruction.h,
+│   ├── bytecode/    Opcodes.def, Bytecode.{h,cpp},
 │   │                Serializer.cpp, Loader.cpp   — .twig binary format
 │   ├── vm/          Machine.{h,cpp}              — fetch-decode-execute, faults
 │   └── driver/      Driver.{h,cpp}               — shared CLI logic
@@ -162,7 +162,7 @@ Catch2 test suite covering:
 
 | Stage | Coverage |
 |-------|----------|
-| Lexer | token streams; error handling (bad char, unterminated comment) |
+| Lexer | token streams; error handling (bad char) |
 | Parser | --ast golden files; syntax errors with line:col |
 | Sema | type/scope error messages |
 | CodeGen | --ir golden files (virtual-register IR) |

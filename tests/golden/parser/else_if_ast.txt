@@ -1,0 +1,19 @@
+Func main
+  VarDecl int x
+    IntLit 1
+  If
+    Binary ==
+      Var x
+      IntLit 1
+    Print
+      IntLit 1
+    Else
+      If
+        Binary ==
+          Var x
+          IntLit 2
+        Print
+          IntLit 2
+        Else
+          Print
+            IntLit 3

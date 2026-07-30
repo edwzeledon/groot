@@ -56,6 +56,20 @@ TEST_CASE("out-of-bounds index is a fatal fault with location") {
   REQUIRE(r.faultFunc == "main");
   REQUIRE(r.faultPc == 1);
 }
+TEST_CASE("out-of-range jump target lands on the implicit-return path") {
+  // Decision, pinned here: the loader does NOT validate jump targets (see
+  // README). So an out-of-range JMP is only caught, if at all, at run time —
+  // and the fetch loop's handling of `pc >= codeLen` (falling off the end of
+  // the function) is exactly the implicit-return path used for functions
+  // that run out of code without an explicit RET/RETV. A JMP to 9999 in a
+  // 1-instruction function must land there too: the run ends cleanly with no
+  // fault and no output, and — this is the part worth pinning — it must not
+  // hang, since a naive implementation could loop forever refetching an
+  // out-of-range pc.
+  auto [r, out] = runCode({{Op::JMP, 0, 0, 0, 9999}});
+  REQUIRE(r.fault == Fault::None);
+  REQUIRE(out == "");
+}
 TEST_CASE("div by zero fatal; overflow non-fatal wraps and continues") {
   auto [r1, o1] = runCode({{Op::LOADI,0,0,0,1},{Op::LOADI,1,0,0,0},
                            {Op::DIV,2,0,1,0},{Op::HALT}});

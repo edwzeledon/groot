@@ -16,14 +16,24 @@ void printUsage() { std::fprintf(stderr, "usage: rocket file.twig\n"); }
 
 int main(int argc, char** argv) {
   std::string path;
+  bool sawPositional = false;
 
   for (int i = 1; i < argc; ++i) {
     std::string arg = argv[i];
     if (arg == "--version") {
       std::printf("rocket %s\n", groot::version());
       return 0;
+    } else if (!arg.empty() && arg[0] == '-') {
+      std::fprintf(stderr, "rocket: unknown option '%s'\n", arg.c_str());
+      printUsage();
+      return 2;
+    } else if (sawPositional) {
+      std::fprintf(stderr, "rocket: unexpected argument '%s'\n", arg.c_str());
+      printUsage();
+      return 2;
     } else {
       path = arg;
+      sawPositional = true;
     }
   }
 

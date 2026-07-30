@@ -1,9 +1,21 @@
 #include "GoldenHelper.h"
 #include "lexer/Lexer.h"
 #include "parser/Parser.h"
+#include "sema/Sema.h"
 #include "common/CompileError.h"
 using namespace groot;
 static Program parse(const std::string& s){ return parseProgram(Lexer(s).tokenize()); }
+
+// Builds "fn f(int p0, int p1, ..., int p<count-1>) {}\nfn main() {}\n".
+static std::string funcWithNParams(int count) {
+  std::string src = "fn f(";
+  for (int i = 0; i < count; i++) {
+    if (i > 0) src += ", ";
+    src += "int p" + std::to_string(i);
+  }
+  src += ") {}\nfn main() {}\n";
+  return src;
+}
 
 TEST_CASE("full fib program parses to golden AST") {
   std::string src =
@@ -36,4 +48,36 @@ TEST_CASE("error cases throw CompileError") {
   REQUIRE_THROWS_AS(parse("fn main() {"), CompileError);                  // unterminated block
   REQUIRE_THROWS_AS(parse("int x = 1;"), CompileError);                   // decl at top level
   REQUIRE_THROWS_AS(parse("fn main() { int a[3000000000]; }"), CompileError); // array size out of range
+}
+TEST_CASE("more than 255 parameters is a parse error") {
+  try { parse(funcWithNParams(300)); FAIL("expected CompileError"); }
+  catch (const CompileError& e) {
+    REQUIRE(std::string(e.what()).find("too many parameters") != std::string::npos);
+  }
+}
+TEST_CASE("exactly 255 parameters is accepted by parse and sema") {
+  Program p = parse(funcWithNParams(255));
+  REQUIRE(p.funcs[0].params.size() == 255);
+  analyze(p);  // must not throw
+}
+TEST_CASE("--ast dump distinguishes if{A}else{B} from if{A;B}") {
+  std::string withElse =
+    printAst(parse("fn main() { if (true) { print(1); } else { print(2); } }"));
+  std::string twoStmts =
+    printAst(parse("fn main() { if (true) { print(1); print(2); } }"));
+  REQUIRE(withElse != twoStmts);
+}
+TEST_CASE("if/else-if/else golden AST") {
+  std::string src =
+    "fn main() {\n"
+    "    int x = 1;\n"
+    "    if (x == 1) {\n"
+    "        print(1);\n"
+    "    } else if (x == 2) {\n"
+    "        print(2);\n"
+    "    } else {\n"
+    "        print(3);\n"
+    "    }\n"
+    "}\n";
+  checkGolden(printAst(parse(src)), "parser/else_if_ast.txt");
 }

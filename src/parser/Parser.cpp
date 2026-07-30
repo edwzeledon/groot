@@ -84,6 +84,10 @@ private:
         f.params.push_back(parseParam());
       }
     }
+    if (f.params.size() > 255) {
+      throw CompileError(startTok.line, startTok.col,
+          "function '" + f.name + "' has too many parameters (max 255)");
+    }
     expect(Tok::RParen, "')'");
     if (match(Tok::Arrow)) {
       f.retType = parseType();
