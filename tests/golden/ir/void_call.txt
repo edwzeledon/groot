@@ -1,0 +1,7 @@
+fn greet(arity=0, slots=0)
+  0: LOADI %0, 1
+  1: PRINTI %0
+  2: RETV
+fn main(arity=0, slots=0)
+  0: CALL %0, 0
+  1: RETV

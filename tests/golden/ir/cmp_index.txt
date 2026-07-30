@@ -1,0 +1,16 @@
+fn main(arity=0, slots=2)
+  0: LOADI %0, 0
+  1: LOADI %1, 3
+  2: STOREIDX %1, %0, 131072
+  3: LOADI %2, 0
+  4: LOADIDX %3, %2, 131072
+  5: LOADI %4, 5
+  6: CMPLT %5, %3, %4
+  7: MOV %6, %5
+  8: PRINTB %6
+  9: LOADI %7, 0
+  10: LOADIDX %8, %7, 131072
+  11: LOADI %9, 3
+  12: CMPEQ %10, %8, %9
+  13: PRINTB %10
+  14: RETV
