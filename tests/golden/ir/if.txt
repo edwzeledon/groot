@@ -1,0 +1,12 @@
+fn main(arity=0, slots=0)
+  0: LOADI %0, 1
+  1: MOV %1, %0
+  2: LOADI %2, 2
+  3: CMPLT %3, %1, %2
+  4: JF %3, 8
+  5: LOADI %4, 1
+  6: PRINTI %4
+  7: JMP 10
+  8: LOADI %5, 2
+  9: PRINTI %5
+  10: RETV

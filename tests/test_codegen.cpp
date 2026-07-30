@@ -4,7 +4,6 @@
 #include "sema/Sema.h"
 #include "codegen/CodeGen.h"
 #include "common/CompileError.h"
-#include <stdexcept>
 #include <vector>
 using namespace groot;
 
@@ -130,14 +129,4 @@ TEST_CASE("a frame too large for the LOADIDX/STOREIDX imm packing is rejected") 
   REQUIRE_THROWS_AS(irOf("fn f(int n) -> int { int a[2147483646]; int b[2147483646];"
                          " a[0] = n; return a[0]; }\n"
                          "fn main() { print(f(1)); }"), CompileError);
-}
-
-TEST_CASE("task-10 constructs report an internal error for now") {
-  REQUIRE_THROWS_AS(irOf("fn main() { if (true) { print(1); } }"), std::logic_error);
-  REQUIRE_THROWS_AS(irOf("fn main() { while (false) { print(1); } }"), std::logic_error);
-  REQUIRE_THROWS_AS(irOf("fn main() { for (int i = 0; i < 2; i = i + 1) { print(i); } }"),
-                    std::logic_error);
-  REQUIRE_THROWS_AS(irOf("fn main() { print(-1); }"), std::logic_error);
-  REQUIRE_THROWS_AS(irOf("fn main() { print(!true); }"), std::logic_error);
-  REQUIRE_THROWS_AS(irOf("fn main() { print(true && false); }"), std::logic_error);
 }

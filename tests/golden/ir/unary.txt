@@ -1,0 +1,8 @@
+fn main(arity=0, slots=0)
+  0: LOADI %0, 1
+  1: NEG %1, %0
+  2: PRINTI %1
+  3: LOADI %2, 1
+  4: NOT %3, %2
+  5: PRINTB %3
+  6: RETV
