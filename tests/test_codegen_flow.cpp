@@ -59,7 +59,9 @@ TEST_CASE("every jump target is a valid function-local instruction index") {
   for (auto& in : code) {
     if (in.op != Op::JMP && in.op != Op::JT && in.op != Op::JF) continue;
     REQUIRE(in.imm >= 0);                                // no unpatched -1 placeholders
-    REQUIRE(in.imm <= (int32_t)code.size());             // == size means "fall off the end"
+    REQUIRE(in.imm < (int32_t)code.size());              // must be a real instruction: the VM
+                                                         // assigns pc = imm without bounds
+                                                         // checking, so == size runs off the end
   }
 }
 
