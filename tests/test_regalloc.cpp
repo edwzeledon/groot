@@ -1,0 +1,88 @@
+#include "GoldenHelper.h"
+#include "IrHelper.h"
+#include "regalloc/RegAlloc.h"
+#include "vm/Machine.h"
+#include <sstream>
+using namespace groot;
+
+TEST_CASE("liveness: simple def-use ranges") {
+  IRFunc f; f.numVRegs = 3;
+  f.code = {{Op::LOADI,0,0,0,1},{Op::LOADI,1,0,0,2},
+            {Op::ADD,2,0,1,0},{Op::PRINTI,2,0,0,0},{Op::RETV}};
+  auto iv = computeLiveness(f);
+  REQUIRE(iv[0].start == 0); REQUIRE(iv[0].end == 2);
+  REQUIRE(iv[2].start == 2); REQUIRE(iv[2].end == 3);
+}
+
+TEST_CASE("back-edge extends loop-carried interval") {
+  // %0 defined before loop, used at 2, redefined at 3, back-jump 4 -> 1
+  IRFunc f; f.numVRegs = 2;
+  f.code = {{Op::LOADI,0,0,0,0},          // 0: def %0
+            {Op::LOADI,1,0,0,1},          // 1: def %1   <- loop head
+            {Op::ADD,0,0,1,0},            // 2: %0 = %0 + %1
+            {Op::JMP,0,0,0,1},            // 3: back edge to 1
+            {Op::RETV}};                  // 4
+  auto iv = computeLiveness(f);
+  REQUIRE(iv[0].end >= 3);                // must survive the whole loop
+}
+
+TEST_CASE("linear scan reuses registers after expiry") {
+  // 10 sequential independent values -> few registers
+  IRFunc f; f.name = "main"; f.numVRegs = 20;
+  for (int i = 0; i < 10; i++) {
+    f.code.push_back({Op::LOADI, 2*i, 0, 0, i});
+    f.code.push_back({Op::MOV, 2*i+1, 2*i, 0, 0});     // use then both die
+  }
+  f.code.push_back({Op::RETV});
+  auto r = allocate(f);
+  for (auto& ins : r.code) { REQUIRE(ins.a < 6); REQUIRE(ins.b < 6); }
+  REQUIRE(r.frameSize == 0);                            // no spills
+}
+
+TEST_CASE("fib IR allocates within 6 registers, dump matches golden") {
+  auto ir = irOf(
+    "fn fib(int n) -> int { if (n < 2) { return n; } return fib(n-1) + fib(n-2); }\n"
+    "fn main() { print(fib(10)); }");
+  auto r = allocate(ir.funcs[0]);
+  checkGolden(r.dump, "regs/fib_alloc.txt");
+}
+
+// Regression guard for the flattening contract: jump immediates are
+// function-local absolute indices. The VM fetches mod.code[codeOffset + pc] and
+// JMP/JT/JF assign pc = imm, so codeOffset is applied exactly once by the fetch.
+// Rebasing imm by codeOffset in lower() would double-offset every branch in
+// every function past the first. The loop lives in funcs[1] on purpose.
+TEST_CASE("lower keeps jump immediates function-local across concatenation") {
+  auto ir = irOf(
+    "fn noop() -> int { return 0; }\n"
+    "fn main() { int i = 0; int s = 0; while (i < 5) { s = s + i; i = i + 1; } print(s); }");
+  Module m = lower(ir);
+  REQUIRE(m.funcs.size() == 2);
+  REQUIRE(m.funcs[1].codeOffset > 0);         // main really is concatenated after noop
+  REQUIRE(m.funcs[1].codeLen == ir.funcs[1].code.size());
+  bool sawBackEdge = false;
+  for (uint32_t k = 0; k < m.funcs[1].codeLen; ++k) {
+    const Instr& in = m.code[m.funcs[1].codeOffset + k];
+    REQUIRE(in.op == ir.funcs[1].code[k].op);
+    // The exact contract: lower() must not touch imm at all.
+    REQUIRE(in.imm == ir.funcs[1].code[k].imm);
+    if (in.op == Op::JMP || in.op == Op::JT || in.op == Op::JF) {
+      REQUIRE(in.imm <= (int32_t)m.funcs[1].codeLen);  // local, not rebased
+      if (in.imm <= (int32_t)k) sawBackEdge = true;
+    }
+  }
+  REQUIRE(sawBackEdge);
+  std::ostringstream out; Machine vm(m, out);
+  REQUIRE(vm.run().fault == Fault::None);
+  REQUIRE(out.str() == "10\n");               // 0+1+2+3+4
+}
+
+TEST_CASE("lower produces a runnable module: fib(10) == 55") {
+  auto ir = irOf(
+    "fn fib(int n) -> int { if (n < 2) { return n; } return fib(n-1) + fib(n-2); }\n"
+    "fn main() { print(fib(10)); }");
+  Module m = lower(ir);
+  std::ostringstream out; Machine vm(m, out);
+  REQUIRE(vm.run().fault == Fault::None);
+  REQUIRE(out.str() == "55\n");
+}
